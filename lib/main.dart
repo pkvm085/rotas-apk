@@ -165,26 +165,36 @@ class _RouteHomePageState extends State<RouteHomePage> {
       return row[index]?.value?.toString().trim() ?? '';
     }
 
-    double? number(List<Data?> row, int index) {
-      if (index >= row.length) return null;
-      final raw = row[index]?.value;
-      if (raw is num) return raw.toDouble();
-      return double.tryParse((raw?.toString() ?? '').replaceAll(',', '.'));
-    }
+    
+double? number(List<Data?> row, int index) {
+  if (index >= row.length) return null;
 
-    final output = <DeliveryPackage>[];
-    var ignored = 0;
-    for (var r = 1; r < sheet.rows.length; r++) {
-      final row = sheet.rows[r];
-      if (row.every((c) => c?.value == null || c!.value.toString().trim().isEmpty)) continue;
-      final lat = number(row, latCol);
-      final lon = number(row, lonCol);
-      final address = cellText(row, addressCol);
-      if (lat == null || lon == null || address.isEmpty ||
-          lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-        ignored++;
-        continue;
-      }
+  final raw = row[index]?.value;
+
+  if (raw == null) return null;
+
+  // Valores numéricos do Excel
+  if (raw is IntCellValue) {
+    return raw.value.toDouble();
+  }
+
+  if (raw is DoubleCellValue) {
+    return raw.value;
+  }
+
+  // Valores armazenados como texto
+  if (raw is TextCellValue) {
+    return double.tryParse(
+      raw.value.trim().replaceAll(',', '.'),
+    );
+  }
+
+  // Tentativa alternativa de conversão
+  return double.tryParse(
+    raw.toString().trim().replaceAll(',', '.'),
+  );
+}
+
       output.add(DeliveryPackage(
         code: cellText(row, codeCol),
         address: address,
