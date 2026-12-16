@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -8,39 +9,74 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+
       - name: Get dependencies
         run: flutter pub get
+
       - name: Create Android platform files
         run: flutter create --platforms=android --org br.com.otimizador .
+
       - name: Add Android permissions
         run: |
           python3 - <<'PY'
           from pathlib import Path
+
           p = Path('android/app/src/main/AndroidManifest.xml')
           s = p.read_text()
-          marker = '<manifest'
-          insert = '''<uses-permission android:name="android.permission.INTERNET"/>
+
+          insert = '''    <uses-permission android:name="android.permission.INTERNET"/>
               <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
               <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
           '''
-          s = s.replace('<application', insert + '\n    <application', 1)
+
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application', insert + '\n    <application', 1)
+
           p.write_text(s)
           PY
+
+      - name: Reinstall Android NDK
+        shell: bash
+        run: |
+          NDK_VERSION="28.2.13676358"
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION"
+
+          for attempt in 1 2 3; do
+            echo "Tentativa $attempt de instalar o NDK..."
+
+            if yes | "$SDKMANAGER" --install "ndk;$NDK_VERSION"; then
+              echo "NDK instalado com sucesso!"
+              exit 0
+            fi
+
+            rm -rf "$ANDROID_HOME/ndk/$NDK_VERSION"
+            sleep 10
+          done
+
+          echo "Falha ao instalar o NDK após 3 tentativas."
+          exit 1
+
       - name: Build APK
         run: flutter build apk --release
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
