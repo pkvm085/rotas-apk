@@ -136,9 +136,19 @@ class _RouteHomePageState extends State<RouteHomePage> {
     if (sheet.rows.isEmpty) throw Exception('A primeira aba está vazia.');
 
     String norm(String s) => s.trim().toLowerCase();
+
+    String cellValueText(Data? cell) {
+      final value = cell?.value;
+      if (value == null) return '';
+      if (value is TextCellValue) return value.value.text ?? '';
+      if (value is IntCellValue) return value.value.toString();
+      if (value is DoubleCellValue) return value.value.toString();
+      return value.toString();
+    }
+
     final headers = <String, int>{};
     for (var i = 0; i < sheet.rows.first.length; i++) {
-      final value = sheet.rows.first[i]?.value?.toString() ?? '';
+      final value = cellValueText(sheet.rows.first[i]);
       headers[norm(value)] = i;
     }
     int? col(List<String> names) {
@@ -162,38 +172,58 @@ class _RouteHomePageState extends State<RouteHomePage> {
 
     String cellText(List<Data?> row, int? index) {
       if (index == null || index >= row.length) return '';
-      return row[index]?.value?.toString().trim() ?? '';
+      return cellValueText(row[index]).trim();
     }
 
-    
-double? number(List<Data?> row, int index) {
-  if (index >= row.length) return null;
+    double? number(List<Data?> row, int index) {
+      if (index >= row.length) return null;
 
-  final raw = row[index]?.value;
+      final raw = row[index]?.value;
+      if (raw == null) return null;
 
-  if (raw == null) return null;
+      if (raw is IntCellValue) {
+        return raw.value.toDouble();
+      }
 
-  // Valores numéricos do Excel
-  if (raw is IntCellValue) {
-    return raw.value.toDouble();
-  }
+      if (raw is DoubleCellValue) {
+        return raw.value;
+      }
 
-  if (raw is DoubleCellValue) {
-    return raw.value;
-  }
+      if (raw is TextCellValue) {
+        return double.tryParse(
+          (raw.value.text ?? '').trim().replaceAll(',', '.'),
+        );
+      }
 
-  // Valores armazenados como texto
-  if (raw is TextCellValue) {
-    return double.tryParse(
-      raw.value.trim().replaceAll(',', '.'),
-    );
-  }
+      return double.tryParse(
+        raw.toString().trim().replaceAll(',', '.'),
+      );
+    }
 
-  // Tentativa alternativa de conversão
-  return double.tryParse(
-    raw.toString().trim().replaceAll(',', '.'),
-  );
-}
+    final output = <DeliveryPackage>[];
+    var ignored = 0;
+
+    for (var r = 1; r < sheet.rows.length; r++) {
+      final row = sheet.rows[r];
+
+      if (row.every((c) => cellValueText(c).trim().isEmpty)) {
+        continue;
+      }
+
+      final lat = number(row, latCol);
+      final lon = number(row, lonCol);
+      final address = cellText(row, addressCol);
+
+      if (lat == null ||
+          lon == null ||
+          address.isEmpty ||
+          lat < -90 ||
+          lat > 90 ||
+          lon < -180 ||
+          lon > 180) {
+        ignored++;
+        continue;
+      }
 
       output.add(DeliveryPackage(
         code: cellText(row, codeCol),
@@ -202,11 +232,18 @@ double? number(List<Data?> row, int index) {
         city: cellText(row, cityCol),
         lat: lat,
         lon: lon,
-        originalSequence: seqCol == null ? null : number(row, seqCol)?.toInt(),
+        originalSequence:
+            seqCol == null ? null : number(row, seqCol)?.toInt(),
         sourceStop: cellText(row, stopCol),
       ));
     }
-    if (output.isEmpty) throw Exception('Nenhuma linha válida com endereço e coordenadas foi encontrada.');
+
+    if (output.isEmpty) {
+      throw Exception(
+        'Nenhuma linha válida com endereço e coordenadas foi encontrada.',
+      );
+    }
+
     return (output, ignored);
   }
 
